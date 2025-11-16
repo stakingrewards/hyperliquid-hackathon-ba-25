@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>BTC Gamma - Lightning Deposits</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          Oxygen, Ubuntu, Cantarell, sans-serif;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        min-height: 100vh;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        padding: 20px;
+      }
+
+      .container {
+        background: white;
+        border-radius: 20px;
+        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        max-width: 500px;
+        width: 100%;
+        padding: 40px;
+      }
+
+      .header {
+        text-align: center;
+        margin-bottom: 30px;
+      }
+
+      .header h1 {
+        color: #333;
+        font-size: 28px;
+        margin-bottom: 10px;
+      }
+
+      .header p {
+        color: #666;
+        font-size: 14px;
+      }
+
+      .card {
+        background: #f8f9fa;
+        border-radius: 12px;
+        padding: 20px;
+        margin-bottom: 20px;
+      }
+
+      .status-badge {
+        display: inline-block;
+        padding: 6px 12px;
+        border-radius: 20px;
+        font-size: 12px;
+        font-weight: 600;
+        margin-bottom: 15px;
+      }
+
+      .status-badge.connected {
+        background: #d4edda;
+        color: #155724;
+      }
+
+      .status-badge.disconnected {
+        background: #f8d7da;
+        color: #721c24;
+      }
+
+      .input-group {
+        margin-bottom: 20px;
+      }
+
+      .input-group label {
+        display: block;
+        color: #333;
+        font-weight: 600;
+        margin-bottom: 8px;
+        font-size: 14px;
+      }
+
+      .input-group input {
+        width: 100%;
+        padding: 12px;
+        border: 2px solid #e0e0e0;
+        border-radius: 8px;
+        font-size: 16px;
+        transition: border-color 0.3s;
+      }
+
+      .input-group input:focus {
+        outline: none;
+        border-color: #667eea;
+      }
+
+      .conversion-info {
+        background: white;
+        padding: 12px;
+        border-radius: 8px;
+        margin-top: 10px;
+        font-size: 14px;
+        color: #666;
+      }
+
+      button {
+        width: 100%;
+        padding: 14px;
+        border: none;
+        border-radius: 8px;
+        font-size: 16px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s;
+        margin-bottom: 10px;
+      }
+
+      button.primary {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+      }
+
+      button.primary:hover:not(:disabled) {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 20px rgba(102, 126, 234, 0.3);
+      }
+
+      button.secondary {
+        background: #6c757d;
+        color: white;
+      }
+
+      button:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+      }
+
+      .steps {
+        margin-top: 30px;
+      }
+
+      .step {
+        display: flex;
+        align-items: center;
+        padding: 15px;
+        border-radius: 8px;
+        margin-bottom: 10px;
+        background: white;
+      }
+
+      .step-number {
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        background: #e0e0e0;
+        color: #666;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 600;
+        margin-right: 15px;
+        flex-shrink: 0;
+      }
+
+      .step.active .step-number {
+        background: #667eea;
+        color: white;
+      }
+
+      .step.completed .step-number {
+        background: #28a745;
+        color: white;
+      }
+
+      .step-content {
+        flex: 1;
+      }
+
+      .step-title {
+        font-weight: 600;
+        color: #333;
+        margin-bottom: 4px;
+      }
+
+      .step-description {
+        font-size: 12px;
+        color: #666;
+      }
+
+      .loading {
+        display: none;
+        text-align: center;
+        padding: 20px;
+      }
+
+      .loading.show {
+        display: block;
+      }
+
+      .spinner {
+        border: 3px solid #f3f3f3;
+        border-top: 3px solid #667eea;
+        border-radius: 50%;
+        width: 40px;
+        height: 40px;
+        animation: spin 1s linear infinite;
+        margin: 0 auto 10px;
+      }
+
+      @keyframes spin {
+        0% {
+          transform: rotate(0deg);
+        }
+        100% {
+          transform: rotate(360deg);
+        }
+      }
+
+      .hypurrscan-btn {
+        display: inline-block;
+        padding: 10px 20px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        text-decoration: none;
+        border-radius: 8px;
+        font-size: 13px;
+        font-weight: 600;
+        transition: transform 0.2s, box-shadow 0.2s;
+      }
+
+      .hypurrscan-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+      }
+
+      .success-message {
+        display: none;
+        background: #d4edda;
+        border: 1px solid #c3e6cb;
+        color: #155724;
+        padding: 15px;
+        border-radius: 8px;
+        margin-top: 20px;
+      }
+
+      .success-message.show {
+        display: block;
+      }
+
+      .error-message {
+        display: none;
+        background: #f8d7da;
+        border: 1px solid #f5c6cb;
+        color: #721c24;
+        padding: 15px;
+        border-radius: 8px;
+        margin-top: 20px;
+      }
+
+      .error-message.show {
+        display: block;
+      }
+
+      .info-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin-top: 15px;
+      }
+
+      .info-item {
+        background: white;
+        padding: 12px;
+        border-radius: 8px;
+      }
+
+      .info-label {
+        font-size: 12px;
+        color: #666;
+        margin-bottom: 4px;
+      }
+
+      .info-value {
+        font-size: 18px;
+        font-weight: 600;
+        color: #333;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div class="header">
+        <h1>⚡ BTC Gamma Strategy</h1>
+        <p>Deposit Lightning Sats for Leveraged BTC Yield</p>
+      </div>
+
+      <div class="card">
+        <span class="status-badge disconnected" id="weblnStatus"
+          >WebLN Disconnected</span
+        >
+
+        <div class="input-group">
+          <label for="satAmount">Amount (Satoshis)</label>
+          <input
+            type="number"
+            id="satAmount"
+            placeholder="21000"
+            min="10"
+            step="10"
+          />
+          <div class="conversion-info">
+            ≈ <span id="btcEquivalent">0.00000000</span> BTC ≈ $<span
+              id="usdEquivalent"
+              >0.00</span
+            >
+            USD
+          </div>
+        </div>
+
+        <button class="secondary" id="connectBtn" onclick="connectWebLN()">
+          Connect WebLN Wallet
+        </button>
+
+        <button
+          class="primary"
+          id="depositBtn"
+          onclick="initiateDeposit()"
+          disabled
+        >
+          Deposit Lightning ⚡
+        </button>
+      </div>
+
+      <div class="card steps">
+        <div class="step" id="step1">
+          <div class="step-number">1</div>
+          <div class="step-content">
+            <div class="step-title">Lightning Payment</div>
+            <div class="step-description">
+              Pay invoice with your Lightning wallet
+            </div>
+          </div>
+        </div>
+        <div class="step" id="step2">
+          <div class="step-number">2</div>
+          <div class="step-content">
+            <div class="step-title">Bridge to HyperEVM</div>
+            <div class="step-description">
+              Mint LSAT tokens (1:1 ratio)
+              <br /><small style="color: #999; font-size: 11px"
+                >0x2000...00c5</small
+              >
+            </div>
+          </div>
+        </div>
+        <div class="step" id="step3">
+          <div class="step-number">3</div>
+          <div class="step-content">
+            <div class="step-title">Swap LSAT → uBTC</div>
+            <div class="step-description">
+              Exchange on HyperEVM DEX
+              <br /><small style="color: #999; font-size: 11px"
+                >uBTC: 0x2000...00c6</small
+              >
+            </div>
+          </div>
+        </div>
+        <div class="step" id="step4">
+          <div class="step-number">4</div>
+          <div class="step-content">
+            <div class="step-title">Deposit to Vault</div>
+            <div class="step-description">
+              Leverage and earn yield
+              <br /><small style="color: #999; font-size: 11px"
+                >BtcGammaStrategy</small
+              >
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="loading" id="loading">
+        <div class="spinner"></div>
+        <p id="loadingText">Processing...</p>
+      </div>
+
+      <div class="success-message" id="successMessage">
+        <strong>✓ Success!</strong>
+        <p id="successText">Your deposit has been completed successfully.</p>
+      </div>
+
+      <div class="error-message" id="errorMessage">
+        <strong>✗ Error</strong>
+        <p id="errorText">Something went wrong. Please try again.</p>
+      </div>
+
+      <div
+        class="card"
+        id="addressCard"
+        style="
+          display: none;
+          margin-top: 20px;
+          background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+          color: white;
+        "
+      >
+        <h3 style="margin: 0 0 15px 0; font-size: 16px">
+          Your HyperEVM Address
+        </h3>
+        <div
+          style="
+            background: rgba(255, 255, 255, 0.2);
+            padding: 12px;
+            border-radius: 8px;
+            word-break: break-all;
+            font-family: monospace;
+            font-size: 13px;
+          "
+          id="hyperevmAddress"
+        >
+          -
+        </div>
+        <p style="margin: 10px 0 0 0; font-size: 12px; opacity: 0.9">
+          ⚡ All your Lightning deposits map to this address
+        </p>
+        <div style="margin-top: 12px; text-align: center">
+          <a
+            href="https://hypurrscan.io/address/0x20000000000000000000000000000000000000c5"
+            target="_blank"
+            style="
+              display: inline-block;
+              padding: 8px 16px;
+              background: rgba(255, 255, 255, 0.2);
+              color: white;
+              text-decoration: none;
+              border-radius: 6px;
+              font-size: 12px;
+              font-weight: 600;
+              transition: background 0.2s;
+              border: 1px solid rgba(255, 255, 255, 0.3);
+            "
+          >
+            📊 View LSAT Token ↗
+          </a>
+        </div>
+      </div>
+
+      <div
+        class="card"
+        id="vaultSummary"
+        style="display: none; margin-top: 20px"
+      >
+        <h3 style="margin: 0 0 15px 0; font-size: 18px">🏦 Vault Summary</h3>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px">
+          <div style="background: #f8f9fa; padding: 15px; border-radius: 8px">
+            <div style="color: #666; font-size: 12px; margin-bottom: 5px">
+              Deposited
+            </div>
+            <div style="font-size: 20px; font-weight: bold; color: #667eea">
+              <span id="totalDeposited">0</span> sats
+            </div>
+          </div>
+          <div style="background: #f8f9fa; padding: 15px; border-radius: 8px">
+            <div style="color: #666; font-size: 12px; margin-bottom: 5px">
+              Vault Shares
+            </div>
+            <div style="font-size: 20px; font-weight: bold; color: #764ba2">
+              <span id="vaultShares">0</span>
+            </div>
+          </div>
+        </div>
+        <div
+          style="
+            margin-top: 15px;
+            padding: 12px;
+            background: #e8f5e9;
+            border-radius: 8px;
+            border-left: 4px solid #4caf50;
+          "
+        >
+          <div style="font-size: 13px; color: #2e7d32">
+            ✓ Your funds are earning leveraged yield on HyperEVM
+          </div>
+        </div>
+        <div style="margin-top: 12px; text-align: center">
+          <a
+            href="https://hypurrscan.io/address/0x20000000000000000000000000000000000000c6"
+            target="_blank"
+            class="hypurrscan-btn"
+          >
+            📊 View uBTC Token on HypurrScan ↗
+          </a>
+        </div>
+      </div>
+
+      <div class="info-grid" style="margin-top: 20px">
+        <div class="info-item">
+          <div class="info-label">Your Shares</div>
+          <div class="info-value" id="userShares">0.00</div>
+        </div>
+        <div class="info-item">
+          <div class="info-label">Total Value</div>
+          <div class="info-value" id="totalValue">$0.00</div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
