@@ -1,321 +1,480 @@
-# ⚡ BTC Gamma - Lightning to Leveraged BTC Yield on HyperEVM
+# ⚡ BTC Gamma - Lightning to Leveraged BTC Yield
 
-**Hyperliquid Hackathon Submission - Buenos Aires 2025**
+A complete system for depositing Lightning Network sats into a leveraged Bitcoin yield strategy on HyperEVM.
 
-A complete DeFi protocol enabling **Lightning Network users** to seamlessly deposit sats and earn **leveraged BTC yield** on HyperEVM through an automated vault strategy.
+## 🎯 Overview
 
-## 🎯 Problem Statement
+BTC Gamma allows users to:
 
-Lightning Network holds massive liquidity, but users have limited options to earn yield on their sats. Meanwhile, HyperEVM offers powerful DeFi primitives but lacks easy on-ramps from Layer 2 Bitcoin solutions.
+1. **Pay with Lightning** - Use any WebLN wallet (Alby, Zeus, etc.)
+2. **Bridge to HyperEVM** - Automatic conversion to LSAT tokens
+3. **Swap to uBTC** - Decentralized exchange swap
+4. **Earn Leveraged Yield** - Deposits into ERC4626 vault with leverage strategy
 
-**BTC Gamma bridges this gap.**
+### Key Features
 
-## 💡 Solution
+- ⚡ **Instant Lightning Deposits** - Pay with any Lightning wallet
+- 🔐 **Secure Bridging** - Cryptographic proof of Lightning payment
+- 🔄 **Automatic Swaps** - LSAT → uBTC via DEX
+- 📈 **Leveraged Strategy** - Up to 3x leverage on BTC
+- 💎 **ERC4626 Vault** - Standard tokenized vault shares
+- 📊 **Real-time Tracking** - Monitor deposits and yields
 
-BTC Gamma creates a **seamless Lightning → HyperEVM flow** that:
-
-1. **Accepts Lightning payments** via WebLN (Alby, Zeus, etc.) or Nostr Wallet Connect
-2. **Mints LSAT tokens** on HyperEVM as Lightning SAT representations  
-3. **Swaps LSAT → uBTC** via HyperEVM DEX
-4. **Deposits into ERC4626 vault** with automated 2-3x leverage strategy using HypurrFi
-
-## 🏗️ Architecture
-
-### Smart Contracts (HyperEVM)
-
-- **BtcGammaStrategy.sol** - ERC4626 leveraged vault with HypurrFi integration
-- **LSATToken.sol** - ERC20 token representing Lightning sats (1:1 peg)
-
-### Backend Infrastructure
-
-- **Lightning Service** - NWC and LND integration for invoice creation/verification
-- **Bridge Service** - Deterministic wallet generation and LSAT minting
-- **Vault Service** - Automated deposits and leverage loop execution
-- **Database** - SQLite for deposit tracking and user wallet mapping
-
-### Frontend (WebLN)
-
-- **Vanilla JS + Vite** - Lightning wallet integration
-- **4-step visual flow** - Payment → Bridge → Swap → Vault
-- **Real-time tracking** - Live balance and share updates
-- **HypurrScan integration** - Verifiable on-chain links
-
-## 🔄 Complete Flow
+## 🔄 Architecture Flow
 
 ```mermaid
 sequenceDiagram
     participant User as 👤 User
     participant WebLN as ⚡ WebLN Wallet
+    participant Client as 🌐 Web Client
     participant Backend as 🔧 Backend API
+    participant LN as ⚡ Lightning Network
     participant HyperEVM as 🔗 HyperEVM
-    participant LSAT as 🪙 LSAT Token (0x20...c5)
+    participant LSAT as 🪙 LSAT Token<br/>(0x2000...00c5)
     participant DEX as 🔄 DEX
-    participant uBTC as ₿ uBTC (0x20...c6)
+    participant uBTC as ₿ uBTC<br/>(0x2000...00c6)
     participant Vault as 🏦 BtcGammaStrategy
 
-    User->>Backend: Deposit sats
-    Backend->>WebLN: Create Lightning invoice
-    WebLN->>User: Pay invoice
-    Backend->>HyperEVM: Mint LSAT tokens
-    HyperEVM->>LSAT: 1:1 LSAT minted
-    Backend->>DEX: Swap LSAT → uBTC
-    DEX->>uBTC: uBTC received
-    Backend->>Vault: Deposit uBTC
-    Vault->>Vault: Execute 2-3x leverage loop
-    Vault->>User: Vault shares minted
+    Note over User,Vault: Step 1: Lightning Payment
+    User->>Client: Enter amount & click deposit
+    Client->>Backend: POST /api/create-invoice
+    Backend->>Backend: Generate HyperEVM address<br/>from Lightning identifier
+    Backend->>LN: Create invoice (via NWC/LND)
+    LN-->>Backend: Invoice details
+    Backend->>Backend: Store deposit record<br/>(payment_hash → hyperevm_address)
+    Backend-->>Client: Return invoice
+    Client->>WebLN: Request payment
+    WebLN->>LN: Pay invoice
+    LN-->>WebLN: Payment sent
+    WebLN-->>Client: Payment complete
+
+    Note over User,Vault: Step 2: Bridge to HyperEVM
+    Client->>Backend: POST /api/verify-payment
+    Backend->>LN: Verify payment & preimage
+    Backend-->>Client: ✓ Verified
+    Client->>Backend: POST /api/bridge-to-hyperevm
+    Backend->>Backend: Get user wallet from DB<br/>(by payment_hash)
+    Backend->>HyperEVM: Sign & send mint tx
+    HyperEVM->>LSAT: mint(userAddress, amount)
+    LSAT-->>HyperEVM: LSAT tokens minted
+    HyperEVM-->>Backend: Tx confirmed
+    Backend-->>Client: ✓ Bridged
+
+    Note over User,Vault: Step 3: Swap to uBTC
+    Client->>Backend: POST /api/swap-to-ubtc
+    Backend->>Backend: Get deposit details
+    Backend->>HyperEVM: Approve LSAT for DEX
+    Backend->>DEX: swapExactTokensForTokens<br/>(LSAT → uBTC)
+    DEX->>LSAT: transferFrom(user, pool)
+    DEX->>uBTC: transfer(user, amount)
+    uBTC-->>HyperEVM: uBTC received
+    HyperEVM-->>Backend: Swap complete
+    Backend-->>Client: ✓ Swapped
+
+    Note over User,Vault: Step 4: Deposit to Vault
+    Client->>Backend: POST /api/deposit-to-vault
+    Backend->>Backend: Get deposit details
+    Backend->>HyperEVM: Approve uBTC for Vault
+    Backend->>Vault: deposit(amount, receiver)
+    Vault->>uBTC: transferFrom(user, vault)
+    Vault->>Vault: Execute leverage loop:<br/>1. Supply uBTC to HypurrFi<br/>2. Borrow USDXL<br/>3. Swap USDXL → uBTC<br/>4. Repeat (2-3x leverage)
+    Vault->>Vault: Mint vault shares
+    Vault-->>HyperEVM: Shares minted
+    HyperEVM-->>Backend: Deposit complete
+    Backend-->>Client: ✓ Deposited (shares amount)
+    Client-->>User: 🎉 Success! Earning yield
+
+    Note over User,Vault: User's funds are now earning<br/>leveraged BTC yield on HyperEVM!
 ```
 
-## 🚀 Key Features
-
-### Lightning Integration
-- ⚡ **WebLN Support** - One-click payments from any Lightning wallet
-- 🔗 **NWC Integration** - Nostr Wallet Connect for easy setup
-- 🎯 **Micro-payments** - As low as 10 sats minimum deposit
-- 🔐 **Cryptographic Verification** - Payment proof via preimage
-
-### HyperEVM Smart Contracts
-- 💎 **ERC4626 Vault** - Standard tokenized vault shares
-- 📈 **Automated Leverage** - 2-3x leverage via HypurrFi lending
-- 🔄 **Auto-compounding** - Reinvests yield automatically
-- 🛡️ **Security** - Comprehensive Foundry test suite
-
-### User Experience
-- 🎨 **Beautiful UI** - Modern, responsive design
-- ⏱️ **Real-time Updates** - Live transaction tracking
-- 📊 **HypurrScan Links** - Verifiable on-chain transactions
-- 🗺️ **Persistent Mapping** - Same HyperEVM address per Lightning wallet
-
-### Innovation
-- 🌉 **First Lightning Bridge** - Direct LN → HyperEVM flow
-- 🔑 **Deterministic Wallets** - Stable address mapping from Lightning identifiers
-- 🔄 **One-click Deposits** - Complete flow in ~6 seconds
-- 📱 **Mobile Ready** - Works with mobile Lightning wallets
-
-## 🛠️ Tech Stack
-
-### Smart Contracts
-- **Solidity 0.8.20**
-- **Foundry** - Development, testing, deployment
-- **ERC4626** - Tokenized vault standard
-- **HypurrFi** - Lending protocol integration
-
-### Backend
-- **Node.js + Express**
-- **@getalby/sdk** - NWC integration
-- **ln-service** - LND integration
-- **ethers.js** - HyperEVM interaction
-- **SQLite** - Persistent storage
-
-### Frontend
-- **Vanilla JavaScript**
-- **Vite** - Build tool
-- **WebLN** - Lightning wallet API
-- **@getalby/lightning-tools** - Invoice utilities
-
-## 📍 Deployed Contracts (HyperEVM Mainnet)
+### Contract Addresses (HyperEVM Mainnet)
 
 - **LSAT Token**: [`0x20000000000000000000000000000000000000c5`](https://hypurrscan.io/address/0x20000000000000000000000000000000000000c5)
 - **uBTC Token**: `0x20000000000000000000000000000000000000c6`
+- **BtcGammaStrategy Vault**: TBD
 - **DEX Router**: `0x20000000000000000000000000000000000000c7`
-- **BtcGammaStrategy Vault**: TBD (pending deployment)
+- **Vault contract** [`Vault Contract`](https://hyperevmscan.io/address/0xa1743d38b1f576b11f999ab7f413049a555fe51c)
+- **Deposit Txn** [`Deposit Txn`](https://hyperevmscan.io/tx/0x7de8578fe339bec568d991f8ba7aeb3acc18cf38b3339cc57e8c21e97f51cd4c)
 
-## 🎥 Demo
+## 🏗️ Project Structure
 
-### Live Application
-- **Frontend**: Running on http://localhost:5173
-- **Backend**: Running on http://localhost:3000
-- **Demo Video**: [Coming soon]
+```
+BtcGamma/
+├── client/              # Web frontend (Vanilla JS + WebLN)
+│   ├── index.html      # UI interface
+│   ├── app.js          # WebLN integration & flow logic
+│   ├── config.js       # Configuration
+│   └── package.json    # Dependencies
+│
+├── server/             # Backend API (Express + Node.js)
+│   ├── index.js        # API server
+│   ├── services/       # Core services
+│   │   ├── lightning.js    # LND integration
+│   │   ├── bridge.js       # HyperEVM bridge
+│   │   ├── vault.js        # Vault interactions
+│   │   └── database.js     # SQLite storage
+│   └── package.json
+│
+├── src/                # Smart contracts
+│   └── BtcGammaStrategy.sol    # ERC4626 vault
+│
+├── contracts/          # Additional contracts
+│   └── LSATToken.sol   # Lightning SAT token (ERC20)
+│
+├── script/             # Deployment scripts
+│   ├── Deploy.s.sol    # Deploy all contracts
+│   └── DeployLSAT.s.sol
+│
+├── test/               # Tests
+│   ├── BtcGammaStrategy.t.sol
+│   └── LSATToken.t.sol
+│
+└── scripts/            # Utility scripts
+    ├── setup.sh        # Initial setup
+    ├── start-dev.sh    # Start dev environment
+    └── deploy-contracts.sh
+```
 
-### Screenshots
-1. **Lightning Deposit Flow** - 4-step visual progress
-2. **HyperEVM Address** - Persistent wallet mapping
-3. **Vault Summary** - Shares and balance display
-4. **HypurrScan Links** - On-chain verification
-
-## 🏃 Quick Start
+## 🚀 Quick Start
 
 ### Prerequisites
-```bash
+
 - Node.js v18+
-- Foundry
-- Lightning wallet with WebLN (Alby, Zeus, etc.)
-```
+- Foundry (Solidity toolkit)
+- Lightning wallet with WebLN (e.g., Alby)
+- (Optional) Lightning node for receiving payments
 
 ### Installation
 
 ```bash
 # Clone the repository
-cd submissions/BtcGammaStrategy
+git clone <repo-url>
+cd BtcGamma
 
-# Install dependencies
-cd client && npm install
-cd ../server && npm install
+# Run automated setup
+chmod +x scripts/*.sh
+./scripts/setup.sh
 
-# Setup environment
-cp server/env.example server/.env
-# Edit server/.env with your NWC URL or LND credentials
+# Configure environment
+cp .env.example .env
+# Edit .env with your private key
 
-# Run the application
-# Terminal 1 - Backend
-cd server && npm start
+# Deploy contracts
+forge script script/Deploy.s.sol --broadcast
 
-# Terminal 2 - Frontend
-cd client && npm run dev
+# Update config files with deployed addresses
+# Edit: client/config.js and server/.env
 
-# Visit http://localhost:5173
+# Start development environment
+./scripts/start-dev.sh
 ```
 
-### Configuration
+Visit `http://localhost:5173` to use the app!
 
-**Server** (`server/.env`):
-```env
-# Lightning (choose one)
-NWC_URL=nostr+walletconnect://...  # Easiest option
-# OR
-LND_MACAROON=...
+## 📖 Documentation
+
+- **[SETUP.md](./SETUP.md)** - Detailed setup instructions
+- **[README-CLIENT.md](./README-CLIENT.md)** - Client documentation & API reference
+- **[server/README.md](./server/README.md)** - Server documentation
+
+## 💡 How It Works
+
+### The Flow
+
+```
+┌─────────┐
+│  User   │ Enters amount in sats
+└────┬────┘
+     │
+     ▼
+┌─────────────────────────────────────┐
+│  1. Lightning Payment               │
+│  • Backend creates invoice          │
+│  • User pays with WebLN wallet      │
+│  • Payment verified on Lightning    │
+└────┬────────────────────────────────┘
+     │
+     ▼
+┌─────────────────────────────────────┐
+│  2. Bridge to HyperEVM              │
+│  • Verify Lightning payment proof   │
+│  • Mint LSAT tokens (1:1 ratio)     │
+│  • Assign to user's address         │
+└────┬────────────────────────────────┘
+     │
+     ▼
+┌─────────────────────────────────────┐
+│  3. Swap LSAT → uBTC                │
+│  • Execute DEX swap                 │
+│  • Apply slippage protection        │
+│  • Receive uBTC                     │
+└────┬────────────────────────────────┘
+     │
+     ▼
+┌─────────────────────────────────────┐
+│  4. Deposit to Vault                │
+│  • Approve uBTC                     │
+│  • Deposit to BtcGammaStrategy      │
+│  • Execute leverage loop            │
+│  • Receive vault shares             │
+└────┬────────────────────────────────┘
+     │
+     ▼
+┌─────────┐
+│  Earn   │ Leveraged BTC yield
+│  Yield  │
+└─────────┘
+```
+
+### Smart Contracts
+
+#### BtcGammaStrategy (ERC4626 Vault)
+
+Leveraged yield strategy that:
+
+- Accepts uBTC deposits
+- Supplies to HypurrFi lending pool
+- Borrows USDXL stablecoins
+- Swaps USDXL for more uBTC
+- Loops up to 3x leverage
+- Returns vault shares to depositors
+
+**Key Features:**
+
+- Target LTV: 60%
+- Max LTV: 70%
+- Min Health Factor: 1.05
+- Loop Count: 3
+
+#### LSATToken (ERC20)
+
+Bridge token representing Lightning sats on HyperEVM:
+
+- 1 LSAT = 1 Lightning satoshi
+- Minted when Lightning payment confirmed
+- Burned when withdrawing to Lightning
+- Bridge operator controls minting
+
+## 🔧 Configuration
+
+### Environment Variables
+
+#### Root `.env` (for Foundry/contracts)
+
+```bash
+PRIVATE_KEY=your_deployer_private_key
+HYPEREVM_RPC_URL=https://rpc.hyperliquid.xyz
+UBTC_ADDRESS=0x...
+USDXL_ADDRESS=0x...
+HYPURRFI_POOL=0x...
+SWAP_ROUTER=0x...
+```
+
+#### `server/.env` (for backend API)
+
+```bash
+# Server
+PORT=3000
+
+# Lightning Node
+LND_MACAROON=your_admin_macaroon_hex
 LND_SOCKET=localhost:10009
+LND_CERT_PATH=/path/to/tls.cert
 
 # HyperEVM
 HYPEREVM_RPC_URL=https://rpc.hyperliquid.xyz
 HYPEREVM_PRIVATE_KEY=your_private_key
 
 # Contracts
-LSAT_TOKEN_ADDRESS=0x20000000000000000000000000000000000000c5
-UBTC_TOKEN_ADDRESS=0x20000000000000000000000000000000000000c6
-DEX_ROUTER_ADDRESS=0x20000000000000000000000000000000000000c7
+VAULT_CONTRACT_ADDRESS=0x...
+LSAT_TOKEN_ADDRESS=0x...
+UBTC_TOKEN_ADDRESS=0x...
+DEX_ROUTER_ADDRESS=0x...
+```
 
-# Demo mode (simulates transactions for testing)
-MOCK_MODE=true
+#### `client/config.js`
+
+```javascript
+export const CONFIG = {
+  API_URL: "http://localhost:3000",
+  HYPEREVM_RPC: "https://rpc.hyperliquid.xyz",
+  VAULT_ADDRESS: "0x...",
+  LSAT_ADDRESS: "0x...",
+  UBTC_ADDRESS: "0x...",
+};
 ```
 
 ## 🧪 Testing
 
+### Smart Contract Tests
+
 ```bash
-# Smart contract tests
-forge test -vv
+# Run all tests
+forge test
+
+# Run with verbosity
+forge test -vvv
 
 # Run specific test
-forge test --match-test testDeposit -vvv
+forge test --match-test test_Deposit -vvv
 
-# Generate gas report
+# Gas report
 forge test --gas-report
-
-# Coverage
-forge coverage
 ```
 
-## 📊 User Journey
+### Integration Testing
 
-1. **User enters amount** (e.g., 1000 sats)
-2. **Connects WebLN wallet** (Alby, Zeus, etc.)
-3. **Clicks "Deposit Lightning"**
-4. **Pays invoice** via Lightning (instant)
-5. **Watches 4-step flow**:
-   - ⚡ Lightning Payment (verified)
-   - 🌉 Bridge to HyperEVM (LSAT minted)
-   - 🔄 Swap LSAT → uBTC (DEX)
-   - 🏦 Deposit to Vault (shares received)
-6. **Receives vault shares** (1.1x for leverage)
-7. **Earns yield** automatically
+```bash
+# Start local development environment
+./scripts/start-dev.sh
 
-## 💰 Economics
+# In browser, test:
+# 1. Connect WebLN wallet
+# 2. Small deposit (1000 sats)
+# 3. Verify all 4 steps complete
+# 4. Check vault shares updated
+```
 
-- **Minimum Deposit**: 10 sats (~$0.01)
-- **Maximum Deposit**: 10M sats (0.1 BTC)
-- **LSAT Ratio**: 1:1 with Lightning sats
-- **Leverage**: 2-3x via HypurrFi
-- **Fees**: Lightning network fees only
-- **Yield**: Variable based on HypurrFi rates
+## 📊 Monitoring
 
-## 🔒 Security Considerations
+### Check Deposits
 
-### Current Implementation (Demo)
-- **Custodial wallets** - Server manages HyperEVM keys
-- **Deterministic generation** - Wallets derived from Lightning identifiers
-- **Database tracking** - SQLite stores wallet mappings
+```bash
+# View recent deposits
+sqlite3 server/data/deposits.db "SELECT * FROM deposits ORDER BY created_at DESC LIMIT 10"
+
+# Check totals
+curl http://localhost:3000/api/user-balance/0x...
+```
+
+### Monitor Vault
+
+```bash
+# Get vault stats via cast
+cast call $VAULT_ADDRESS "totalAssets()(uint256)"
+cast call $VAULT_ADDRESS "totalSupply()(uint256)"
+```
+
+## 🔒 Security
+
+### Current Implementation (Development)
+
+⚠️ This is a **proof-of-concept** with custodial wallet management.
+
+The server currently:
+
+- Holds user private keys
+- Signs transactions on behalf of users
+- Suitable for **development/testing only**
 
 ### Production Recommendations
-1. **Non-custodial approach** - User signs with own wallet
-2. **Hardware Security Module** - For key management
-3. **Multi-sig vaults** - Additional security layer
-4. **Audit smart contracts** - Before mainnet launch
-5. **Rate limiting** - Prevent abuse
-6. **Insurance fund** - Cover potential losses
 
-## 🌟 Innovation Highlights
+For production deployment:
 
-### 1. Lightning → HyperEVM Bridge
-**First of its kind** - Direct Lightning Network integration with HyperEVM, enabling instant Bitcoin transfers to DeFi.
+1. **Non-Custodial Flow**
 
-### 2. Deterministic Wallet Mapping
-**Persistent addresses** - Same Lightning wallet always maps to same HyperEVM address, enabling consistent fund tracking.
+   - Users connect their own wallets (MetaMask, WalletConnect)
+   - Users sign their own transactions
+   - Backend only coordinates
 
-### 3. One-Click Leverage
-**Automated strategy** - Users get leveraged BTC exposure without manual management.
+2. **L402 Protocol**
 
-### 4. Micro-payment Support
-**10 sat minimum** - Enables truly micropayment use cases and low-risk onboarding.
+   - Implement proper L402/LSAT authentication
+   - Cryptographic proof of Lightning payment
+   - No stored payment proofs
 
-### 5. WebLN UX
-**Seamless payments** - No copy-paste invoices, just one-click Lightning payments.
+3. **Key Management**
 
-## 🗺️ Roadmap
+   - Use HSM or cloud KMS
+   - Encrypt keys at rest
+   - Implement withdrawal authentication
 
-### Phase 1: Hackathon MVP ✅
-- [x] Smart contracts (vault + LSAT token)
-- [x] Lightning integration (NWC + LND)
-- [x] Bridge service
-- [x] WebLN frontend
-- [x] Basic testing
+4. **Security Audit**
+   - Audit smart contracts
+   - Penetration testing
+   - Bug bounty program
 
-### Phase 2: Testnet Launch
-- [ ] Deploy to HyperEVM testnet
-- [ ] Security audit
-- [ ] Enhanced testing
-- [ ] Documentation
-- [ ] Community feedback
+## 🛠️ Development
 
-### Phase 3: Mainnet
-- [ ] Professional audit
-- [ ] Insurance fund setup
-- [ ] Mainnet deployment
-- [ ] Liquidity incentives
-- [ ] Partner integrations
+### Running Locally
 
-### Phase 4: Scale
-- [ ] Non-custodial option
+```bash
+# Terminal 1: Start server
+cd server
+npm run dev
+
+# Terminal 2: Start client
+cd client
+npm run dev
+
+# Terminal 3: Start local blockchain (optional)
+anvil
+```
+
+### Mock Mode (No Lightning Node)
+
+The server can run without a Lightning node for development:
+
+- Don't configure `LND_MACAROON` in `.env`
+- Server will create mock invoices
+- Use mock preimage from console logs
+
+### Adding Features
+
+1. **New API Endpoint**: Add to `server/index.js`
+2. **New Service**: Create in `server/services/`
+3. **Smart Contract**: Add to `src/` or `contracts/`
+4. **UI Component**: Modify `client/index.html` and `client/app.js`
+
+## 📈 Roadmap
+
+- [ ] Non-custodial wallet integration
+- [ ] L402 authentication protocol
+- [ ] Withdrawal functionality
+- [ ] Multi-chain support
+- [ ] Advanced strategies (different risk levels)
+- [ ] Analytics dashboard
 - [ ] Mobile app
-- [ ] Additional strategies
-- [ ] Governance token
-- [ ] DAO formation
+- [ ] Limit orders for swaps
+- [ ] Auto-rebalancing
 
-## 👥 Team
+## 🤝 Contributing
 
-- **Built by**: [@0xbrito](https://github.com/0xbrito)
-- **Hackathon**: Hyperliquid Buenos Aires 2025
-- **Track**: Open Innovation / Wildcard
+Contributions welcome! Please:
+
+1. Fork the repository
+2. Create a feature branch
+3. Make your changes
+4. Add tests
+5. Submit a pull request
 
 ## 📄 License
 
-MIT License - See [LICENSE](./LICENSE) file
+UNLICENSED - For demonstration purposes
 
 ## 🙏 Acknowledgments
 
-- **Hyperliquid Team** - For building HyperEVM
-- **HypurrFi** - Lending protocol integration
-- **Alby** - NWC SDK and Lightning tools
-- **Staking Rewards** - Hackathon organization
+Built with: 
 
-## 🔗 Links
+- [@getalby/lightning-tools](https://github.com/getAlby/js-lightning-tools)
+- [ethers.js](https://ethers.org/)
+- [Foundry](https://getfoundry.sh/)
+- [ln-service](https://github.com/alexbosworth/ln-service)
+- [Solady](https://github.com/Vectorized/solady)
 
-- **Repository**: https://github.com/0xbrito/BtcGamma
-- **LSAT Token**: https://hypurrscan.io/address/0x20000000000000000000000000000000000000c5
-- **Documentation**: See `/docs` folder
-- **Demo Video**: [Coming soon]
+Inspired by:
+
+- Lightning Network
+- ERC4626 Tokenized Vaults
+- L402 Protocol
+- DeFi leverage strategies
+
+## 📞 Support
+
+- GitHub Issues: For bug reports and feature requests
+- Documentation: See SETUP.md and README-CLIENT.md
+- Community: [Discord/Telegram link]
 
 ---
 
-**Built with ⚡ at Hyperliquid Hackathon Buenos Aires 2025**
-
-*Bridging Lightning Network to HyperEVM, one sat at a time.*
-
+**⚠️ Disclaimer**: This is experimental software. Use at your own risk. Not audited. Not financial advice.
