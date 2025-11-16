@@ -1,0 +1,37 @@
+[profile.default]
+src = "."
+out = "out"
+libs = ["lib"]
+solc_version = "0.8.24"
+auto_detect_solc = true
+
+# Optimizer settings - optimize for deployment size (low runs = smaller bytecode)
+# via_ir enabled to reduce deployment gas costs
+# Using 1 run to minimize bytecode size for deployment
+optimizer = true
+optimizer_runs = 1
+via_ir = true
+
+# EVM version - use cancun (matches network)
+evm_version = "cancun"
+
+# Remappings for OpenZeppelin
+remappings = [
+    "@openzeppelin/=lib/openzeppelin-contracts/"
+]
+
+# Exclude files that require newer Solidity versions or aren't needed
+ignored_error_codes = [5574]  # Ignore "contract code size" warnings
+fs_permissions = [{ access = "read", path = "./"}]
+
+# Don't include test and certora files in compilation
+sparse_mode = false
+skip = ["**/test/**", "**/certora/**", "**/mocks/**"]
+
+[rpc_endpoints]
+hyperliquid_mainnet = "https://rpc.hyperliquid.xyz/evm"
+hyperliquid = "${HYPERLIQUID_RPC_URL}"
+
+[etherscan]
+hyperliquid = { key = "${HYPERLIQUID_API_KEY}" }
+
